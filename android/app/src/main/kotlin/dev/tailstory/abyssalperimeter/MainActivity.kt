@@ -1,4 +1,4 @@
-package dev.tailstory.abyssal_perimeter
+package dev.tailstory.abyssalperimeter
 
 import io.flutter.embedding.android.FlutterActivity
 
