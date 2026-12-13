@@ -10,8 +10,9 @@ See CONTRIBUTING.md for running, testing and shipping.
   scattered through components.
 - Everything is drawn procedurally on the canvas. Don't add image assets
   unless asked.
-- Avoid shader gradients and very thick stroked paths in `render`: they draw
-  wrong under software GL (Xvfb, some drivers). Use banded rects / rrects.
+- Avoid shader gradients, thick stroked paths and large stroked circles in
+  `render`: they draw wrong under software GL (Xvfb, some drivers). Use banded
+  rects / rrects, and `strokeRing` from `effects.dart` for circle outlines.
 - Keep `flutter analyze` clean and `flutter test` passing. Add a headless
   `flame_test` case when changing game rules.
 

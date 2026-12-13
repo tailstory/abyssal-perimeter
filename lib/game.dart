@@ -5,6 +5,7 @@ import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'codex.dart';
 import 'config.dart';
 import 'effects.dart';
 import 'enemy.dart';
@@ -35,8 +36,9 @@ class GameState extends ChangeNotifier {
 }
 
 class AbyssalGame extends FlameGame {
-  AbyssalGame({this.fixedSeed})
-    : super(
+  AbyssalGame({this.fixedSeed, Codex? codex})
+    : codex = codex ?? Codex(),
+      super(
         camera: CameraComponent.withFixedResolution(
           width: worldW,
           height: worldH,
@@ -45,6 +47,9 @@ class AbyssalGame extends FlameGame {
 
   /// Set to replay a specific run (tests, daily seeds). Null = random.
   final int? fixedSeed;
+
+  /// Bestiary and records, persisted across runs.
+  final Codex codex;
 
   final state = GameState();
   final rng = Random(); // cosmetic randomness only
@@ -74,8 +79,8 @@ class AbyssalGame extends FlameGame {
   Iterable<Tower> get towers => world.children.whereType<Tower>();
   Mods get mods => run.mods;
 
-  void _newRun() {
-    run = Run(fixedSeed ?? Random().nextInt(1 << 31));
+  void _newRun([int? seed]) {
+    run = Run(seed ?? fixedSeed ?? Random().nextInt(1 << 31));
     path = TrenchPath(run.trench());
   }
 
@@ -147,8 +152,16 @@ class AbyssalGame extends FlameGame {
     world.add(Enemy(kind, travelled: travelled));
   }
 
+  /// An enemy became visible for the first time this life.
+  void sighted(EnemyKind kind) {
+    if (codex.sight(kind)) {
+      _toast('New Bestiary entry: ${bestiary[kind]!.name}');
+    }
+  }
+
   void killed(Enemy e) {
     _alive--;
+    codex.kill(e.kind);
     earn(e.spec.reward);
     if (e.kind == EnemyKind.shoal) {
       for (var i = 0; i < shoalFry; i++) {
@@ -168,6 +181,9 @@ class AbyssalGame extends FlameGame {
     state.lives = max(0, state.lives - e.spec.livesCost);
     state.changed();
     if (state.lives <= 0) {
+      codex
+        ..reachedWave(state.wave - 1)
+        ..save();
       pauseEngine();
       overlays.add('lose');
     }
@@ -203,13 +219,30 @@ class AbyssalGame extends FlameGame {
     _toast('Descending into the ${state.zone.name}');
   }
 
-  void restart() {
+  /// Start a fresh run from the menu or an end screen.
+  void dive({int? seed}) {
+    restart(seed: seed);
+    for (final o in ['title', 'bestiary']) {
+      overlays.remove(o);
+    }
+    overlays.add('hud');
+  }
+
+  /// Abandon whatever is going on and show the title screen.
+  void toMenu() {
+    codex.save();
+    restart();
+    overlays.remove('hud');
+    overlays.add('title');
+  }
+
+  void restart({int? seed}) {
     for (final c in [...world.children]) {
       if (c is! Abyss && c is! MarineSnow) c.removeFromParent();
     }
     _pending.clear();
     _alive = 0;
-    _newRun();
+    _newRun(seed);
     state
       ..money = startMoney
       ..lives = startLives
@@ -235,12 +268,17 @@ class AbyssalGame extends FlameGame {
 
   void _waveCleared() {
     state.waveActive = false;
+    codex.reachedWave(state.wave);
     if (state.wave >= totalWaves) {
+      codex
+        ..won()
+        ..save();
       pauseEngine();
       overlays.add('win');
       state.changed();
       return;
     }
+    codex.save();
     final interest = (state.money * mods.interest).floor();
     earn(20 + state.wave * 5 + interest);
     state.offers = run.offer();

@@ -1,3 +1,4 @@
+import 'package:abyssal_perimeter/codex.dart';
 import 'package:abyssal_perimeter/config.dart';
 import 'package:abyssal_perimeter/game.dart';
 import 'package:abyssal_perimeter/run.dart';
@@ -5,10 +6,11 @@ import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 AbyssalGame _game() {
   final g = AbyssalGame(fixedSeed: 1234);
-  for (final name in ['hud', 'win', 'lose', 'salvage']) {
+  for (final name in ['title', 'bestiary', 'hud', 'win', 'lose', 'salvage']) {
     g.overlays.addEntry(name, (_, _) => const SizedBox());
   }
   return g;
@@ -112,5 +114,40 @@ void main() {
     game.update(1 / 60);
     expect(game.state.toast, isNot(before));
     expect(game.state.toast, contains('heard'));
+  });
+
+  testWithGame<AbyssalGame>('revealing a creature fills the bestiary', _game, (
+    game,
+  ) async {
+    await game.ready();
+    expect(game.codex.discovered(EnemyKind.eel), isFalse);
+    game.spawn(EnemyKind.eel, travelled: 100);
+    await game.ready();
+    final eel = game.enemies.single;
+    eel.reveal(1);
+    eel.reveal(1); // same eel twice counts once
+    expect(game.codex.sighted[EnemyKind.eel], 1);
+    expect(game.state.toast, contains('Bestiary'));
+    eel.hit(1000);
+    expect(game.codex.killed[EnemyKind.eel], 1);
+  });
+
+  test('the bestiary survives a restart of the app', () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = await Codex.load();
+    first
+      ..sight(EnemyKind.leviathan)
+      ..kill(EnemyKind.leviathan)
+      ..reachedWave(9)
+      ..save();
+    final second = await Codex.load();
+    expect(second.discovered(EnemyKind.leviathan), isTrue);
+    expect(second.killed[EnemyKind.leviathan], 1);
+    expect(second.deepestWave, 9);
+    expect(second.discovered(EnemyKind.eel), isFalse);
+  });
+
+  test('every creature has a bestiary entry', () {
+    expect(bestiary.keys.toSet(), EnemyKind.values.toSet());
   });
 }

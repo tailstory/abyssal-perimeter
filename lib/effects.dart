@@ -7,6 +7,18 @@ import 'config.dart';
 import 'enemy.dart';
 import 'game.dart';
 
+/// Draws a circle outline as a polyline. Large stroked circles render as
+/// filled boxes under some GL drivers (software GL, Xvfb); lines never do.
+void strokeRing(Canvas canvas, Offset c, double r, Paint paint) {
+  if (r <= 0) return;
+  final n = (r / 4).clamp(24, 160).round();
+  final pts = [
+    for (var i = 0; i <= n; i++)
+      c + Offset(cos(i * 2 * pi / n) * r, sin(i * 2 * pi / n) * r),
+  ];
+  canvas.drawPoints(PointMode.polygon, pts, paint..strokeCap = StrokeCap.round);
+}
+
 /// An expanding sonar ring. Any creature it passes over is revealed.
 class SonarRing extends PositionComponent with HasGameReference<AbyssalGame> {
   final double maxRadius;
@@ -40,19 +52,19 @@ class SonarRing extends PositionComponent with HasGameReference<AbyssalGame> {
   @override
   void render(Canvas canvas) {
     final fade = 1 - radius / maxRadius;
-    canvas.drawCircle(
+    strokeRing(
+      canvas,
       Offset.zero,
       radius,
       Paint()
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5
         ..color = color.withValues(alpha: 0.55 * fade),
     );
-    canvas.drawCircle(
+    strokeRing(
+      canvas,
       Offset.zero,
       radius * 0.85,
       Paint()
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 1
         ..color = color.withValues(alpha: 0.2 * fade),
     );

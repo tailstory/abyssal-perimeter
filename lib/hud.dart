@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'config.dart';
 import 'game.dart';
 
-const _teal = Color(0xFF4DFFE1);
-const _panel = Color(0xCC04121F);
+const teal = Color(0xFF4DFFE1);
+const panel = Color(0xCC04121F);
 
 /// The always-on HUD: stats on top, build bar along the bottom.
 class Hud extends StatelessWidget {
@@ -37,13 +37,23 @@ class Hud extends StatelessWidget {
                     _chip(
                       Icons.waves,
                       '${s.zone.name} ${s.waveInZone}/$wavesPerZone',
-                      _teal,
+                      teal,
                     ),
                     const SizedBox(width: 8),
                     _NoiseMeter(s.noise),
                     const Spacer(),
                     if (s.toast != null)
                       _chip(Icons.info_outline, s.toast!, Colors.white70),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: panel,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Abandon dive',
+                        icon: const Icon(Icons.close, color: Colors.white54),
+                        onPressed: game.toMenu,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -59,7 +69,7 @@ class Hud extends StatelessWidget {
                       const SizedBox(width: 8),
                     ],
                     const Spacer(),
-                    _bigButton(
+                    bigButton(
                       label: s.pingCooldown > 0
                           ? 'PING ${s.pingCooldown.ceil()}s'
                           : 'PING',
@@ -68,10 +78,10 @@ class Hud extends StatelessWidget {
                       onTap: s.pingCooldown > 0 ? null : game.globalPing,
                     ),
                     const SizedBox(width: 8),
-                    _bigButton(
+                    bigButton(
                       label: s.waveActive ? 'Incoming...' : 'Next wave',
                       icon: Icons.play_arrow,
-                      color: _teal,
+                      color: teal,
                       onTap: s.waveActive ? null : game.startWave,
                     ),
                   ],
@@ -88,7 +98,7 @@ class Hud extends StatelessWidget {
 Widget _chip(IconData icon, String text, Color color) => Container(
   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
   decoration: BoxDecoration(
-    color: _panel,
+    color: panel,
     borderRadius: BorderRadius.circular(20),
   ),
   child: Row(
@@ -104,7 +114,7 @@ Widget _chip(IconData icon, String text, Color color) => Container(
   ),
 );
 
-Widget _bigButton({
+Widget bigButton({
   required String label,
   required IconData icon,
   required Color color,
@@ -112,7 +122,7 @@ Widget _bigButton({
 }) {
   final enabled = onTap != null;
   return Material(
-    color: _panel,
+    color: panel,
     borderRadius: BorderRadius.circular(14),
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -156,7 +166,7 @@ class _TowerButton extends StatelessWidget {
     return Tooltip(
       message: spec.blurb,
       child: Material(
-        color: selected ? spec.color.withValues(alpha: 0.25) : _panel,
+        color: selected ? spec.color.withValues(alpha: 0.25) : panel,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -216,7 +226,7 @@ class EndScreen extends StatelessWidget {
           Text(
             won ? 'THE LEVIATHAN IS SLAIN' : 'THE ABYSS CLAIMS YOU',
             style: TextStyle(
-              color: won ? _teal : const Color(0xFFFF6B6B),
+              color: won ? teal : const Color(0xFFFF6B6B),
               fontSize: 32,
               fontWeight: FontWeight.w900,
               letterSpacing: 2,
@@ -231,11 +241,23 @@ class EndScreen extends StatelessWidget {
             style: const TextStyle(color: Colors.white70, fontSize: 16),
           ),
           const SizedBox(height: 24),
-          _bigButton(
-            label: 'Dive again',
-            icon: Icons.replay,
-            color: _teal,
-            onTap: game.restart,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              bigButton(
+                label: 'Dive again',
+                icon: Icons.replay,
+                color: teal,
+                onTap: game.dive,
+              ),
+              const SizedBox(width: 12),
+              bigButton(
+                label: 'Surface',
+                icon: Icons.home_outlined,
+                color: Colors.white70,
+                onTap: game.toMenu,
+              ),
+            ],
           ),
         ],
       ),
@@ -259,7 +281,7 @@ class _NoiseMeter extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: _panel,
+          color: panel,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -304,7 +326,7 @@ class SalvageScreen extends StatelessWidget {
           const Text(
             'SALVAGE',
             style: TextStyle(
-              color: _teal,
+              color: teal,
               fontSize: 26,
               fontWeight: FontWeight.w900,
               letterSpacing: 4,
@@ -325,7 +347,7 @@ class SalvageScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Material(
-                    color: _panel,
+                    color: panel,
                     borderRadius: BorderRadius.circular(16),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
@@ -336,7 +358,7 @@ class SalvageScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: _teal, width: 2),
+                          border: Border.all(color: teal, width: 2),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -345,7 +367,7 @@ class SalvageScreen extends StatelessWidget {
                               card.name,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                color: _teal,
+                                color: teal,
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,
                               ),

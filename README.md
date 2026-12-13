@@ -14,3 +14,7 @@ sonar reveals.
 - **PING** reveals the whole map for a moment, on a long cooldown.
 - Little green lights are angler lures: something's there even if you can't see it.
 - Red eyes in the dark mean the leviathan is here.
+- Every wave pays out salvage: pick one of three upgrades.
+- Pinging makes noise. Too much and the deep starts paying attention.
+- **Daily dive** gives everyone the same trenches and waves for the day.
+- Creatures you reveal are recorded in the **Bestiary**.
