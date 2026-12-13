@@ -21,6 +21,7 @@ Future<void> main() async {
           initialActiveOverlays: const ['hud'],
           overlayBuilderMap: {
             'hud': (context, AbyssalGame g) => Hud(g),
+            'salvage': (context, AbyssalGame g) => SalvageScreen(g),
             'win': (context, AbyssalGame g) => EndScreen(g, won: true),
             'lose': (context, AbyssalGame g) => EndScreen(g, won: false),
           },

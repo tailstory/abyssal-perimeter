@@ -126,8 +126,7 @@ class Harpoon extends PositionComponent with HasGameReference<AbyssalGame> {
   }
 }
 
-class DepthCharge extends PositionComponent
-    with HasGameReference<AbyssalGame> {
+class DepthCharge extends PositionComponent with HasGameReference<AbyssalGame> {
   final Vector2 from;
   final Vector2 to;
   final double damage;

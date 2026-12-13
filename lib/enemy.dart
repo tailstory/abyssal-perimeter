@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:flutter/painting.dart' show HSVColor;
+
 import 'package:flame/components.dart';
 
 import 'config.dart';
@@ -11,12 +13,12 @@ class Enemy extends PositionComponent with HasGameReference<AbyssalGame> {
   final EnemyKind kind;
   final EnemySpec spec;
   late double hp;
-  double travelled = 0;
+  double travelled;
   double revealTimer = 0;
   double _t = 0; // animation clock
   Vector2 _dir = Vector2(1, 0);
 
-  Enemy(this.kind)
+  Enemy(this.kind, {this.travelled = 0})
     : spec = enemySpecs[kind]!,
       super(anchor: Anchor.center, priority: 5) {
     hp = spec.hp;
@@ -28,14 +30,21 @@ class Enemy extends PositionComponent with HasGameReference<AbyssalGame> {
   /// 0 = invisible, 1 = fully lit by sonar.
   double get visibility => (revealTimer / 0.6).clamp(0.0, 1.0);
 
-  void reveal(double seconds) => revealTimer = max(revealTimer, seconds);
+  /// Sonar reveal, shortened by camouflage and lengthened by glow ink.
+  void reveal(double seconds) {
+    final s = seconds * spec.revealFactor * game.mods.reveal;
+    revealTimer = max(revealTimer, s);
+  }
 
   void hit(double dmg) {
     if (dead) return;
     hp -= dmg;
-    reveal(0.5); // getting shot makes you flinch into view
+    revealTimer = max(
+      revealTimer,
+      0.5,
+    ); // getting shot makes you flinch into view
     if (dead) {
-      game.earn(spec.reward);
+      game.killed(this);
       game.world.add(
         Splash(
           position.clone(),
@@ -50,14 +59,14 @@ class Enemy extends PositionComponent with HasGameReference<AbyssalGame> {
   @override
   Future<void> onLoad() async {
     _t = game.rng.nextDouble() * 10;
-    position = game.path.positionAt(0);
+    position = game.path.positionAt(travelled);
   }
 
   @override
   void update(double dt) {
     _t += dt;
     if (revealTimer > 0) revealTimer -= dt;
-    travelled += spec.speed * dt;
+    travelled += spec.speed * dt * (game.agitated ? agitatedSpeedBoost : 1);
     if (travelled >= game.path.length) {
       game.leak(this);
       removeFromParent();
@@ -79,6 +88,12 @@ class Enemy extends PositionComponent with HasGameReference<AbyssalGame> {
         _eel(canvas, v);
       case EnemyKind.isopod:
         _isopod(canvas, v);
+      case EnemyKind.cuttlefish:
+        _cuttlefish(canvas, v);
+      case EnemyKind.shoal:
+        _shoal(canvas, v);
+      case EnemyKind.fry:
+        _fry(canvas, v);
       case EnemyKind.leviathan:
         _leviathan(canvas, v);
     }
@@ -183,6 +198,75 @@ class Enemy extends PositionComponent with HasGameReference<AbyssalGame> {
         edge,
       );
     }
+  }
+
+  void _cuttlefish(Canvas c, double v) {
+    if (v <= 0) return;
+    final r = spec.radius;
+    // Chromatophores ripple through colours: hard to pin down.
+    final hue = (_t * 90) % 360;
+    final skin = HSVColor.fromAHSV(1, hue, 0.45, 0.85).toColor();
+    c.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: r * 2.2, height: r * 1.3),
+      _p(skin, v * 0.9),
+    );
+    // Fin skirt.
+    c.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: r * 2.4, height: r * 1.6),
+      _p(skin, v * 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    // Tentacles trailing forward-ish.
+    for (var i = -2; i <= 2; i++) {
+      final wig = sin(_t * 9 + i) * 2;
+      c.drawLine(
+        Offset(r * 1.0, i * 2.0),
+        Offset(r * 1.6, i * 2.6 + wig),
+        _p(skin, v)..strokeWidth = 1.2,
+      );
+    }
+    c.drawCircle(
+      Offset(r * 0.6, -r * 0.3),
+      1.8,
+      _p(const Color(0xFF101010), v),
+    );
+  }
+
+  void _shoal(Canvas c, double v) {
+    if (v <= 0) return;
+    // A tight ball of little fish milling around.
+    for (var i = 0; i < 7; i++) {
+      final a = _t * 2.5 + i * 0.9;
+      final o = Offset(
+        cos(a) * spec.radius * 0.6,
+        sin(a * 1.3) * spec.radius * 0.6,
+      );
+      _fishAt(c, o, a + pi / 2, 4.5, v);
+    }
+  }
+
+  void _fry(Canvas c, double v) {
+    if (v <= 0) return;
+    _fishAt(c, Offset.zero, 0, 5, v);
+  }
+
+  void _fishAt(Canvas c, Offset o, double angle, double len, double v) {
+    c.save();
+    c.translate(o.dx, o.dy);
+    c.rotate(angle);
+    final body = _p(const Color(0xFFC0D8E8), v);
+    c.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: len * 2, height: len),
+      body,
+    );
+    final tail = Path()
+      ..moveTo(-len, 0)
+      ..lineTo(-len * 1.6, -len * 0.5)
+      ..lineTo(-len * 1.6, len * 0.5)
+      ..close();
+    c.drawPath(tail, body);
+    c.restore();
   }
 
   void _leviathan(Canvas c, double v) {

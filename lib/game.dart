@@ -6,26 +6,36 @@ import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
-import 'enemy.dart';
 import 'effects.dart';
+import 'enemy.dart';
 import 'path.dart';
+import 'run.dart';
 import 'tower.dart';
 
 /// Everything the Flutter HUD needs to show. The HUD rebuilds on notify.
 class GameState extends ChangeNotifier {
   int money = startMoney;
   int lives = startLives;
-  int wave = 0; // waves started so far
+  int wave = 0; // waves started so far, across the whole run
   bool waveActive = false;
   TowerKind? selected = TowerKind.buoy;
   double pingCooldown = 0;
+  double noise = 0;
+  List<Salvage>? offers; // non-null while a salvage pick is pending
   String? toast;
+
+  /// Zone of the current wave, or of the next one between waves.
+  int get zoneIndex =>
+      min(zones.length - 1, (waveActive ? wave - 1 : wave) ~/ wavesPerZone);
+  Zone get zone => zones[zoneIndex];
+  int get waveInZone =>
+      (waveActive ? wave - 1 : wave) % wavesPerZone + (waveActive ? 1 : 0);
 
   void changed() => notifyListeners();
 }
 
 class AbyssalGame extends FlameGame {
-  AbyssalGame()
+  AbyssalGame({this.fixedSeed})
     : super(
         camera: CameraComponent.withFixedResolution(
           width: worldW,
@@ -33,14 +43,20 @@ class AbyssalGame extends FlameGame {
         ),
       );
 
-  final state = GameState();
-  final path = TrenchPath(pathPoints);
-  final rng = Random();
+  /// Set to replay a specific run (tests, daily seeds). Null = random.
+  final int? fixedSeed;
 
-  // Spawning bookkeeping for the current wave.
-  final List<_PendingSpawn> _pending = [];
+  final state = GameState();
+  final rng = Random(); // cosmetic randomness only
+  late Run run;
+  late TrenchPath path;
+
+  final List<(EnemyKind, double)> _pending = [];
   double _waveClock = 0;
+  int _alive = 0; // spawned and not yet dead or leaked
+  bool _heard = false; // the "heard you" pack already came this wave
   int _lastShownCooldown = 0;
+  int _lastShownNoise = 0;
   double _toastTimer = 0;
 
   @override
@@ -49,12 +65,19 @@ class AbyssalGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     camera.viewfinder.anchor = Anchor.topLeft;
+    _newRun();
     world.add(Abyss());
     world.add(MarineSnow());
   }
 
   Iterable<Enemy> get enemies => world.children.whereType<Enemy>();
   Iterable<Tower> get towers => world.children.whereType<Tower>();
+  Mods get mods => run.mods;
+
+  void _newRun() {
+    run = Run(fixedSeed ?? Random().nextInt(1 << 31));
+    path = TrenchPath(run.trench());
+  }
 
   // ------------------------------------------------------------ actions
 
@@ -65,9 +88,9 @@ class AbyssalGame extends FlameGame {
 
   void tryPlace(Vector2 p) {
     final kind = state.selected;
-    if (kind == null) return;
+    if (kind == null || state.offers != null) return;
     final spec = towerSpecs[kind]!;
-    if (p.y < 48 || p.y > worldH - 80 || p.x < 16 || p.x > worldW - 16) {
+    if (p.y < buildTop || p.y > buildBottom || p.x < 16 || p.x > worldW - 16) {
       return _toast("Can't build there");
     }
     if (path.distanceTo(p) < pathWidth / 2 + 18) {
@@ -84,24 +107,23 @@ class AbyssalGame extends FlameGame {
   }
 
   void startWave() {
-    if (state.waveActive || state.wave >= waves.length) return;
-    final groups = waves[state.wave];
+    if (state.waveActive || state.offers != null) return;
+    if (state.wave >= totalWaves) return;
     state.wave++;
     state.waveActive = true;
     _waveClock = 0;
-    for (final g in groups) {
-      for (var i = 0; i < g.count; i++) {
-        _pending.add(_PendingSpawn(g.kind, g.delay + i * g.gap));
-      }
-    }
-    _pending.sort((a, b) => a.at.compareTo(b.at));
-    if (state.wave == waves.length) _toast('Something enormous stirs below...');
+    _heard = false;
+    _pending
+      ..clear()
+      ..addAll(run.wave(state.wave));
+    if (state.wave == totalWaves) _toast('Something enormous stirs below...');
     state.changed();
   }
 
   void globalPing() {
     if (state.pingCooldown > 0) return;
     state.pingCooldown = globalPingCooldown;
+    makeNoise(noisePerGlobalPing);
     world.add(
       SonarRing(
         Vector2(worldW / 2, worldH / 2),
@@ -114,12 +136,34 @@ class AbyssalGame extends FlameGame {
     state.changed();
   }
 
+  void makeNoise(double amount) {
+    state.noise = min(100, state.noise + amount * mods.noise);
+  }
+
+  bool get agitated => state.noise >= noiseAgitated;
+
+  void spawn(EnemyKind kind, {double travelled = 0}) {
+    _alive++;
+    world.add(Enemy(kind, travelled: travelled));
+  }
+
+  void killed(Enemy e) {
+    _alive--;
+    earn(e.spec.reward);
+    if (e.kind == EnemyKind.shoal) {
+      for (var i = 0; i < shoalFry; i++) {
+        spawn(EnemyKind.fry, travelled: max(0, e.travelled - i * 9));
+      }
+    }
+  }
+
   void earn(int amount) {
     state.money += amount;
     state.changed();
   }
 
   void leak(Enemy e) {
+    _alive--;
     if (state.lives <= 0) return;
     state.lives = max(0, state.lives - e.spec.livesCost);
     state.changed();
@@ -129,11 +173,43 @@ class AbyssalGame extends FlameGame {
     }
   }
 
+  void pickSalvage(Salvage card) {
+    final pay = Payout();
+    card.apply(mods, pay);
+    run.taken.add(card.id);
+    state.money += pay.credits;
+    state.lives += pay.lives;
+    state.offers = null;
+    overlays.remove('salvage');
+    if (state.wave % wavesPerZone == 0) _descend();
+    state.changed();
+  }
+
+  /// New zone: recall towers for a full refund and carve a new trench.
+  void _descend() {
+    var refund = 0;
+    for (final t in towers.toList()) {
+      refund += t.spec.cost;
+      t.removeFromParent();
+    }
+    for (final c in world.children.toList()) {
+      if (c is SonarRing || c is Harpoon || c is DepthCharge) {
+        c.removeFromParent();
+      }
+    }
+    state.money += refund;
+    state.noise = 0;
+    path = TrenchPath(run.trench());
+    _toast('Descending into the ${state.zone.name}');
+  }
+
   void restart() {
     for (final c in [...world.children]) {
       if (c is! Abyss && c is! MarineSnow) c.removeFromParent();
     }
     _pending.clear();
+    _alive = 0;
+    _newRun();
     state
       ..money = startMoney
       ..lives = startLives
@@ -141,16 +217,34 @@ class AbyssalGame extends FlameGame {
       ..waveActive = false
       ..selected = TowerKind.buoy
       ..pingCooldown = 0
+      ..noise = 0
+      ..offers = null
       ..toast = null;
-    overlays.remove('lose');
-    overlays.remove('win');
+    for (final o in ['lose', 'win', 'salvage']) {
+      overlays.remove(o);
+    }
     resumeEngine();
     state.changed();
   }
 
   void _toast(String msg) {
     state.toast = msg;
-    _toastTimer = 1.8;
+    _toastTimer = 2.2;
+    state.changed();
+  }
+
+  void _waveCleared() {
+    state.waveActive = false;
+    if (state.wave >= totalWaves) {
+      pauseEngine();
+      overlays.add('win');
+      state.changed();
+      return;
+    }
+    final interest = (state.money * mods.interest).floor();
+    earn(20 + state.wave * 5 + interest);
+    state.offers = run.offer();
+    overlays.add('salvage');
     state.changed();
   }
 
@@ -162,18 +256,29 @@ class AbyssalGame extends FlameGame {
 
     if (state.waveActive) {
       _waveClock += dt;
-      while (_pending.isNotEmpty && _pending.first.at <= _waveClock) {
-        world.add(Enemy(_pending.removeAt(0).kind));
+      while (_pending.isNotEmpty && _pending.first.$2 <= _waveClock) {
+        spawn(_pending.removeAt(0).$1);
       }
-      if (_pending.isEmpty && enemies.isEmpty) {
-        state.waveActive = false;
-        if (state.wave >= waves.length) {
-          pauseEngine();
-          overlays.add('win');
-        } else {
-          earn(20 + state.wave * 5); // end-of-wave bonus
-          _toast('Wave cleared');
+      if (!_heard && state.noise >= noiseHeard) {
+        _heard = true;
+        _toast('Something heard you...');
+        final roster = state.zone.roster;
+        final kind = roster.contains(EnemyKind.eel)
+            ? EnemyKind.eel
+            : roster.first;
+        for (var i = 0; i < 6; i++) {
+          _pending.add((kind, _waveClock + 0.5 + i * 0.4));
         }
+        _pending.sort((a, b) => a.$2.compareTo(b.$2));
+      }
+      if (_pending.isEmpty && _alive <= 0) _waveCleared();
+    }
+
+    if (state.noise > 0) {
+      state.noise = max(0, state.noise - noiseDecayPerSecond * dt);
+      final shown = state.noise ~/ 5;
+      if (shown != _lastShownNoise) {
+        _lastShownNoise = shown;
         state.changed();
       }
     }
@@ -197,12 +302,6 @@ class AbyssalGame extends FlameGame {
   }
 }
 
-class _PendingSpawn {
-  final EnemyKind kind;
-  final double at;
-  _PendingSpawn(this.kind, this.at);
-}
-
 /// The sea floor: background, the trench, and the tap target for building.
 class Abyss extends PositionComponent
     with TapCallbacks, HasGameReference<AbyssalGame> {
@@ -210,26 +309,22 @@ class Abyss extends PositionComponent
 
   @override
   void render(Canvas canvas) {
-    // Vertical fade from deep blue to black, drawn as bands (shader
-    // gradients render inconsistently across some GPU drivers).
+    // Vertical fade, drawn as bands (shader gradients render inconsistently
+    // across some GPU drivers).
+    final zone = game.state.zone;
     const bands = 32;
     final bandH = size.y / bands;
     for (var i = 0; i < bands; i++) {
       final t = i / (bands - 1);
       canvas.drawRect(
         Rect.fromLTWH(0, i * bandH, size.x, bandH + 1),
-        Paint()
-          ..color = Color.lerp(
-            const Color(0xFF0A2238),
-            const Color(0xFF010306),
-            t,
-          )!,
+        Paint()..color = Color.lerp(zone.top, zone.bottom, t)!,
       );
     }
     // Trench: a dark groove with a faint rim. Drawn as rounded capsules per
     // segment (thick stroked paths render oddly on some GPUs). Assumes the
     // path only has horizontal/vertical segments.
-    _trench(canvas, pathWidth + 8, const Color(0xFF0E2A3F));
+    _trench(canvas, pathWidth + 8, Color.lerp(zone.top, Colors.white, 0.08)!);
     _trench(canvas, pathWidth, const Color(0xFF00060C));
   }
 

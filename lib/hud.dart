@@ -34,7 +34,13 @@ class Hud extends StatelessWidget {
                       const Color(0xFFFF6B6B),
                     ),
                     const SizedBox(width: 8),
-                    _chip(Icons.waves, 'Wave ${s.wave}/${waves.length}', _teal),
+                    _chip(
+                      Icons.waves,
+                      '${s.zone.name} ${s.waveInZone}/$wavesPerZone',
+                      _teal,
+                    ),
+                    const SizedBox(width: 8),
+                    _NoiseMeter(s.noise),
                     const Spacer(),
                     if (s.toast != null)
                       _chip(Icons.info_outline, s.toast!, Colors.white70),
@@ -220,7 +226,8 @@ class EndScreen extends StatelessWidget {
           Text(
             won
                 ? 'The trench falls silent. For now.'
-                : 'You held out until wave ${game.state.wave}.',
+                : 'Lost in the ${game.state.zone.name}, wave ${game.state.wave} of $totalWaves.\nSeed ${game.run.seed}',
+            textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white70, fontSize: 16),
           ),
           const SizedBox(height: 24),
@@ -229,6 +236,133 @@ class EndScreen extends StatelessWidget {
             icon: Icons.replay,
             color: _teal,
             onTap: game.restart,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoiseMeter extends StatelessWidget {
+  final double noise;
+  const _NoiseMeter(this.noise);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = noise >= noiseHeard
+        ? const Color(0xFFFF4D4D)
+        : noise >= noiseAgitated
+        ? const Color(0xFFFFB347)
+        : Colors.white54;
+    return Tooltip(
+      message: 'Noise: pings attract attention',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _panel,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.graphic_eq, size: 16, color: color),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 70,
+              height: 6,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: noise / 100,
+                  backgroundColor: Colors.white10,
+                  valueColor: AlwaysStoppedAnimation(color),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pick 1 of 3 salvage cards between waves.
+class SalvageScreen extends StatelessWidget {
+  final AbyssalGame game;
+  const SalvageScreen(this.game, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final offers = game.state.offers ?? const <Salvage>[];
+    final descending = game.state.wave % wavesPerZone == 0;
+    return Container(
+      color: const Color(0xAA000000),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'SALVAGE',
+            style: TextStyle(
+              color: _teal,
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 4,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            descending
+                ? 'Zone cleared. Your towers will be recalled for a full refund.'
+                : 'Pick one.',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final card in offers)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Material(
+                    color: _panel,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => game.pickSalvage(card),
+                      child: Container(
+                        width: 180,
+                        height: 130,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: _teal, width: 2),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              card.name,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: _teal,
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              card.blurb,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),

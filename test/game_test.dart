@@ -1,61 +1,116 @@
 import 'package:abyssal_perimeter/config.dart';
 import 'package:abyssal_perimeter/game.dart';
+import 'package:abyssal_perimeter/run.dart';
 import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 AbyssalGame _game() {
-  final g = AbyssalGame();
-  for (final name in ['hud', 'win', 'lose']) {
+  final g = AbyssalGame(fixedSeed: 1234);
+  for (final name in ['hud', 'win', 'lose', 'salvage']) {
     g.overlays.addEntry(name, (_, _) => const SizedBox());
   }
   return g;
 }
 
-void main() {
-  testWithGame<AbyssalGame>(
-    'a well-defended trench survives every wave',
-    _game,
-    (game) async {
-      game.state.money = 100000;
-      // Line the trench with sonar and guns.
-      for (var x = 60.0; x < worldW; x += 70) {
-        for (final y in [60.0, 200.0, 290.0, 360.0, 450.0]) {
-          for (final k in TowerKind.values) {
-            game.state.selected = k;
-            game.tryPlace(Vector2(x + k.index * 20, y));
-          }
-        }
-      }
-      await game.ready();
-      for (var w = 0; w < waves.length; w++) {
-        game.startWave();
-        for (var i = 0; i < 60 * 240 && game.state.waveActive; i++) {
-          game.update(1 / 60);
-          await game.ready();
-        }
-      }
-      expect(game.overlays.isActive('win'), isTrue);
-      expect(game.state.lives, greaterThan(0));
-    },
-  );
+/// Carpet the buildable area with towers wherever placement is legal.
+void _fortify(AbyssalGame game) {
+  game.state.money += 100000;
+  for (var x = 30.0; x < worldW; x += 46) {
+    for (var y = buildTop + 10; y < buildBottom; y += 46) {
+      game.state.selected = TowerKind.values[(x + y).toInt() % 3];
+      game.tryPlace(Vector2(x, y));
+    }
+  }
+}
 
-  testWithGame<AbyssalGame>('an undefended trench is lost', _game, (
+Future<void> _playWave(AbyssalGame game) async {
+  game.startWave();
+  for (var i = 0; i < 60 * 300 && game.state.waveActive; i++) {
+    if (game.state.lives <= 0) return;
+    game.update(1 / 60);
+    await game.ready();
+  }
+}
+
+void main() {
+  test('a seed always produces the same run', () {
+    final a = Run(42), b = Run(42);
+    expect(a.trench(), b.trench());
+    expect(a.wave(5), b.wave(5));
+    expect(Run(43).trench(), isNot(Run(42).trench()));
+  });
+
+  test('generated trenches are axis-aligned and move right', () {
+    for (var seed = 0; seed < 200; seed++) {
+      final pts = Run(seed).trench();
+      for (var i = 1; i < pts.length; i++) {
+        final a = pts[i - 1], b = pts[i];
+        expect(a.x == b.x || a.y == b.y, isTrue, reason: 'seed $seed');
+        expect(b.x >= a.x, isTrue, reason: 'seed $seed');
+        expect(b.y, inInclusiveRange(buildTop, buildBottom));
+      }
+    }
+  });
+
+  test('the last wave brings the leviathan', () {
+    final kinds = Run(7).wave(totalWaves).map((s) => s.$1);
+    expect(kinds, contains(EnemyKind.leviathan));
+  });
+
+  testWithGame<AbyssalGame>('a fortified dive survives every zone', _game, (
     game,
   ) async {
-    for (var w = 0; w < waves.length && game.state.lives > 0; w++) {
-      game.startWave();
-      for (
-        var i = 0;
-        i < 60 * 240 && game.state.waveActive && game.state.lives > 0;
-        i++
-      ) {
-        game.update(1 / 60);
+    await game.ready();
+    for (var w = 0; w < totalWaves; w++) {
+      if (w % wavesPerZone == 0) {
+        _fortify(game);
         await game.ready();
+      }
+      await _playWave(game);
+      expect(game.state.lives, greaterThan(0), reason: 'wave ${w + 1}');
+      if (game.state.offers != null) {
+        game.pickSalvage(game.state.offers!.first);
+        await game.ready();
+      }
+    }
+    expect(game.overlays.isActive('win'), isTrue);
+  });
+
+  testWithGame<AbyssalGame>('an undefended dive is lost', _game, (game) async {
+    await game.ready();
+    for (var w = 0; w < totalWaves && game.state.lives > 0; w++) {
+      await _playWave(game);
+      if (game.state.offers != null) {
+        game.pickSalvage(game.state.offers!.first);
       }
     }
     expect(game.state.lives, 0);
     expect(game.overlays.isActive('lose'), isTrue);
+  });
+
+  testWithGame<AbyssalGame>('a dead shoal releases fry', _game, (game) async {
+    await game.ready();
+    game.spawn(EnemyKind.shoal, travelled: 200);
+    await game.ready();
+    game.enemies.single.hit(1000);
+    await game.ready();
+    final kinds = game.enemies.map((e) => e.kind).toList();
+    expect(kinds, List.filled(shoalFry, EnemyKind.fry));
+  });
+
+  testWithGame<AbyssalGame>('loud pings draw an extra pack', _game, (
+    game,
+  ) async {
+    await game.ready();
+    game.startWave();
+    game.update(1 / 60);
+    await game.ready();
+    game.state.noise = 100;
+    final before = game.state.toast;
+    game.update(1 / 60);
+    expect(game.state.toast, isNot(before));
+    expect(game.state.toast, contains('heard'));
   });
 }

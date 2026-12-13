@@ -40,12 +40,13 @@ class Tower extends PositionComponent with HasGameReference<AbyssalGame> {
       game.world.add(
         SonarRing(
           position.clone(),
-          spec.range,
+          spec.range * game.mods.pingRadius,
           reveal: revealSeconds,
           color: spec.color,
         ),
       );
-      _cooldown = spec.cooldown;
+      game.makeNoise(noisePerBuoyPing);
+      _cooldown = spec.cooldown * game.mods.pingCooldown;
       return;
     }
 
@@ -54,17 +55,29 @@ class Tower extends PositionComponent with HasGameReference<AbyssalGame> {
     final d = target.position - position;
     _aim = atan2(d.y, d.x);
     if (kind == TowerKind.harpoon) {
-      game.world.add(Harpoon(position.clone(), target, spec.damage));
+      game.world.add(
+        Harpoon(
+          position.clone(),
+          target,
+          spec.damage * game.mods.harpoonDamage,
+        ),
+      );
+      _cooldown = spec.cooldown * game.mods.harpoonRate;
     } else {
       // Lead the target a little so the charge lands where it'll be.
       final lead = game.path.positionAt(
         target.travelled + target.spec.speed * 0.5,
       );
       game.world.add(
-        DepthCharge(position.clone(), lead, spec.damage, spec.splash),
+        DepthCharge(
+          position.clone(),
+          lead,
+          spec.damage * game.mods.chargeDamage,
+          spec.splash * game.mods.chargeSplash,
+        ),
       );
+      _cooldown = spec.cooldown;
     }
-    _cooldown = spec.cooldown;
   }
 
   @override
