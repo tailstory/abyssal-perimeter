@@ -1,0 +1,49 @@
+# Builds the iOS app on a GitHub-hosted Mac and uploads it to TestFlight.
+# Run it from the Actions tab ("Run workflow"). Needs these repo secrets:
+#   APP_STORE_CONNECT_ISSUER_ID       Issuer ID from App Store Connect > Users and Access > Integrations
+#   APP_STORE_CONNECT_KEY_IDENTIFIER  Key ID of the API key
+#   APP_STORE_CONNECT_PRIVATE_KEY     Contents of the downloaded AuthKey_XXXX.p8 file
+#   CERTIFICATE_PRIVATE_KEY           An RSA private key used for the distribution certificate
+#                                     (ssh-keygen -t rsa -b 2048 -m PEM -f ios_cert_key -N "")
+name: TestFlight
+
+on:
+  workflow_dispatch:
+
+env:
+  BUNDLE_ID: com.tailstory.abyssalPerimeter
+  APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+  APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+  APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+  CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Install Codemagic CLI tools (handles signing without a Mac of your own)
+        run: pip3 install --break-system-packages codemagic-cli-tools
+      - run: flutter pub get
+      - name: Set up code signing
+        run: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build IPA
+        run: |
+          flutter build ipa --release \
+            --build-number=${{ github.run_number }} \
+            --export-options-plist="$HOME/export_options.plist"
+      - name: Upload to TestFlight
+        run: app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"
+      - name: Clean up keychain
+        if: always()
+        run: keychain use-login || true
