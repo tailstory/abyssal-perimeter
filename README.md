@@ -50,7 +50,7 @@ iOS apps can only be built on macOS, so a GitHub-hosted Mac builds it and
 uploads it to TestFlight (`.github/workflows/testflight.yaml`). One-time setup:
 
 1. **Register the bundle ID.** [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list)
-   > Identifiers > + > App IDs > App. Bundle ID (explicit): `com.tailstory.abyssalPerimeter`.
+   > Identifiers > + > App IDs > App. Bundle ID (explicit): `dev.tailstory.abyssalPerimeter`.
 2. **Create the app.** [App Store Connect](https://appstoreconnect.apple.com/apps) > + > New App.
    Platform iOS, name "Abyssal Perimeter", pick that bundle ID, any SKU (e.g. `abyssal-perimeter`).
 3. **Make an API key.** App Store Connect > Users and Access > Integrations >

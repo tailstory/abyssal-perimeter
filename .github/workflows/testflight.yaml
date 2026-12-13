@@ -15,7 +15,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: 3.50.3
-  BUNDLE_ID: com.tailstory.abyssalPerimeter
+  BUNDLE_ID: dev.tailstory.abyssalPerimeter
 
 jobs:
   ios:
