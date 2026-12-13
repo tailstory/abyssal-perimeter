@@ -10,26 +10,36 @@ name: TestFlight
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
+  FLUTTER_VERSION: 3.50.3
   BUNDLE_ID: com.tailstory.abyssalPerimeter
-  APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-  APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
-  APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-  CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
 
 jobs:
   ios:
     runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+      - uses: actions/checkout@v7.0.1
         with:
-          channel: stable
-          flutter-version: 3.50.3
-          cache: true
-      - name: Install Codemagic CLI tools (handles signing without a Mac of your own)
-        run: pip3 install --break-system-packages codemagic-cli-tools
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --disable-analytics && flutter --version
+      - name: Install Codemagic CLI tools (code signing without a Mac of your own)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install codemagic-cli-tools
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - run: flutter pub get
       - name: Set up code signing
         run: |
@@ -40,7 +50,7 @@ jobs:
       - name: Build IPA
         run: |
           flutter build ipa --release \
-            --build-number=${{ github.run_number }} \
+            --build-number="$GITHUB_RUN_NUMBER" \
             --export-options-plist="$HOME/export_options.plist"
       - name: Upload to TestFlight
         run: app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"

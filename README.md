@@ -47,7 +47,7 @@ While it runs, press `r` in the terminal to hot reload after editing code
 ### On your iPhone (no Mac needed)
 
 iOS apps can only be built on macOS, so a GitHub-hosted Mac builds it and
-uploads it to TestFlight (`.github/workflows/testflight.yml`). One-time setup:
+uploads it to TestFlight (`.github/workflows/testflight.yaml`). One-time setup:
 
 1. **Register the bundle ID.** [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list)
    > Identifiers > + > App IDs > App. Bundle ID (explicit): `com.tailstory.abyssalPerimeter`.
