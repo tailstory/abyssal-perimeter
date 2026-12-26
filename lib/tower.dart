@@ -19,12 +19,18 @@ class Tower extends PositionComponent with HasGameReference<AbyssalGame> {
     : spec = towerSpecs[kind]!,
       super(position: pos, anchor: Anchor.center, priority: 3);
 
+  /// How far it pings or shoots, salvage included.
+  double get reach =>
+      kind == TowerKind.buoy ? spec.range * game.mods.pingRadius : spec.range;
+
+  int get resale => (spec.cost * sellRefund).floor();
+
   /// The revealed enemy in range that is furthest along the trench.
   Enemy? _target() {
     Enemy? best;
     for (final e in game.enemies) {
       if (!e.revealed || e.dead) continue;
-      if (e.position.distanceTo(position) > spec.range) continue;
+      if (e.position.distanceTo(position) > reach) continue;
       if (best == null || e.travelled > best.travelled) best = e;
     }
     return best;
@@ -40,7 +46,7 @@ class Tower extends PositionComponent with HasGameReference<AbyssalGame> {
       game.world.add(
         SonarRing(
           position.clone(),
-          spec.range * game.mods.pingRadius,
+          reach,
           reveal: revealSeconds,
           color: spec.color,
         ),
@@ -83,6 +89,21 @@ class Tower extends PositionComponent with HasGameReference<AbyssalGame> {
   @override
   void render(Canvas canvas) {
     final c = spec.color;
+    if (game.state.inspected == this) {
+      canvas.drawCircle(
+        Offset.zero,
+        reach,
+        Paint()..color = c.withValues(alpha: 0.07),
+      );
+      strokeRing(
+        canvas,
+        Offset.zero,
+        reach,
+        Paint()
+          ..strokeWidth = 2
+          ..color = c.withValues(alpha: 0.7),
+      );
+    }
     // Soft light pool so the player can see their own stuff.
     canvas.drawCircle(
       Offset.zero,
