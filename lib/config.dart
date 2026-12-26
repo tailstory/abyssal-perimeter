@@ -75,6 +75,9 @@ const towerSpecs = <TowerKind, TowerSpec>{
 /// How long one sonar ping keeps a creature visible.
 const double revealSeconds = 2.6;
 
+/// Breathing room before a wave that starts by itself.
+const double autoWaveDelay = 5;
+
 /// The big manual "PING" button.
 const double globalPingCooldown = 18;
 const double globalPingReveal = 1.6;

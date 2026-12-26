@@ -8,6 +8,7 @@ import 'creature_art.dart';
 import 'effects.dart';
 import 'game.dart';
 import 'hud.dart';
+import 'pause.dart';
 
 /// Seconds of animation clock, ticking while the widget is on screen.
 mixin _Clock<T extends StatefulWidget>
@@ -46,6 +47,18 @@ const _months = [
 
 String _zoneOfWave(int wave) =>
     zones[min(zones.length - 1, max(0, wave - 1) ~/ wavesPerZone)].name;
+
+/// Every screen that can cover the game, by overlay name.
+final overlayBuilders = <String, Widget Function(BuildContext, AbyssalGame)>{
+  'title': (_, g) => TitleScreen(g),
+  'bestiary': (_, g) => BestiaryScreen(g),
+  'hud': (_, g) => Hud(g),
+  'salvage': (_, g) => SalvageScreen(g),
+  'win': (_, g) => EndScreen(g, won: true),
+  'lose': (_, g) => EndScreen(g, won: false),
+  'pause': (_, g) => PauseScreen(g),
+  'settings': (_, g) => SettingsScreen(g),
+};
 
 class TitleScreen extends StatefulWidget {
   final AbyssalGame game;
@@ -120,6 +133,12 @@ class _TitleScreenState extends State<TitleScreen>
                         game.overlays.remove('title');
                         game.overlays.add('bestiary');
                       },
+                    ),
+                    bigButton(
+                      label: 'Settings',
+                      icon: Icons.settings,
+                      color: Colors.white70,
+                      onTap: () => game.overlays.add('settings'),
                     ),
                   ],
                 ),

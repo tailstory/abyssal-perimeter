@@ -1,6 +1,7 @@
 import 'package:abyssal_perimeter/codex.dart';
 import 'package:abyssal_perimeter/config.dart';
 import 'package:abyssal_perimeter/game.dart';
+import 'package:abyssal_perimeter/menus.dart';
 import 'package:abyssal_perimeter/run.dart';
 import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
@@ -10,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 AbyssalGame _game() {
   final g = AbyssalGame(fixedSeed: 1234);
-  for (final name in ['title', 'bestiary', 'hud', 'win', 'lose', 'salvage']) {
+  for (final name in overlayBuilders.keys) {
     g.overlays.addEntry(name, (_, _) => const SizedBox());
   }
   return g;
@@ -37,6 +38,8 @@ Future<void> _playWave(AbyssalGame game) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('a seed always produces the same run', () {
     final a = Run(42), b = Run(42);
     expect(a.trench(), b.trench());

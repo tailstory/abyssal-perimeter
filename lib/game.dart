@@ -11,6 +11,7 @@ import 'effects.dart';
 import 'enemy.dart';
 import 'path.dart';
 import 'run.dart';
+import 'settings.dart';
 import 'tower.dart';
 
 /// Everything the Flutter HUD needs to show. The HUD rebuilds on notify.
@@ -22,6 +23,7 @@ class GameState extends ChangeNotifier {
   TowerKind? selected = TowerKind.buoy;
   double pingCooldown = 0;
   double noise = 0;
+  double autoWaveIn = 0; // counts down while a wave is set to start itself
   List<Salvage>? offers; // non-null while a salvage pick is pending
   String? toast;
 
@@ -36,8 +38,9 @@ class GameState extends ChangeNotifier {
 }
 
 class AbyssalGame extends FlameGame {
-  AbyssalGame({this.fixedSeed, Codex? codex})
+  AbyssalGame({this.fixedSeed, Codex? codex, Settings? settings})
     : codex = codex ?? Codex(),
+      settings = settings ?? Settings(),
       super(
         camera: CameraComponent.withFixedResolution(
           width: worldW,
@@ -51,10 +54,13 @@ class AbyssalGame extends FlameGame {
   /// Bestiary and records, persisted across runs.
   final Codex codex;
 
+  final Settings settings;
+
   final state = GameState();
   final rng = Random(); // cosmetic randomness only
   late Run run;
   late TrenchPath path;
+  int? _chosenSeed; // set when the dive asked for a seed (daily dive)
 
   final List<(EnemyKind, double)> _pending = [];
   double _waveClock = 0;
@@ -62,6 +68,7 @@ class AbyssalGame extends FlameGame {
   bool _heard = false; // the "heard you" pack already came this wave
   int _lastShownCooldown = 0;
   int _lastShownNoise = 0;
+  int _lastShownAutoWave = 0;
   double _toastTimer = 0;
 
   @override
@@ -108,6 +115,7 @@ class AbyssalGame extends FlameGame {
     state.money -= spec.cost;
     world.add(Tower(kind, p));
     world.add(Splash(p, spec.color));
+    settings.buzzBuild();
     state.changed();
   }
 
@@ -116,6 +124,7 @@ class AbyssalGame extends FlameGame {
     if (state.wave >= totalWaves) return;
     state.wave++;
     state.waveActive = true;
+    state.autoWaveIn = 0;
     _waveClock = 0;
     _heard = false;
     _pending
@@ -129,6 +138,7 @@ class AbyssalGame extends FlameGame {
     if (state.pingCooldown > 0) return;
     state.pingCooldown = globalPingCooldown;
     makeNoise(noisePerGlobalPing);
+    settings.buzzPing();
     world.add(
       SonarRing(
         Vector2(worldW / 2, worldH / 2),
@@ -179,6 +189,7 @@ class AbyssalGame extends FlameGame {
     _alive--;
     if (state.lives <= 0) return;
     state.lives = max(0, state.lives - e.spec.livesCost);
+    settings.buzzHullLost();
     state.changed();
     if (state.lives <= 0) {
       codex
@@ -197,7 +208,11 @@ class AbyssalGame extends FlameGame {
     state.lives += pay.lives;
     state.offers = null;
     overlays.remove('salvage');
-    if (state.wave % wavesPerZone == 0) _descend();
+    if (state.wave % wavesPerZone == 0) {
+      _descend(); // towers are gone, so never auto-start here
+    } else if (settings.autoWave) {
+      state.autoWaveIn = autoWaveDelay;
+    }
     state.changed();
   }
 
@@ -221,11 +236,46 @@ class AbyssalGame extends FlameGame {
 
   /// Start a fresh run from the menu or an end screen.
   void dive({int? seed}) {
+    _chosenSeed = seed;
+    _startDive(seed);
+  }
+
+  /// From an end screen: the same daily again, or a new random dive.
+  void diveAgain() => _startDive(_chosenSeed);
+
+  /// From the pause menu: this same trench from the first wave.
+  void restartDive() => _startDive(run.seed);
+
+  void _startDive(int? seed) {
     restart(seed: seed);
     for (final o in ['title', 'bestiary']) {
       overlays.remove(o);
     }
     overlays.add('hud');
+  }
+
+  bool get _diving =>
+      overlays.isActive('hud') &&
+      !overlays.isActive('win') &&
+      !overlays.isActive('lose');
+
+  void pauseDive() {
+    if (!_diving || overlays.isActive('pause')) return;
+    codex.save();
+    pauseEngine();
+    overlays.add('pause');
+  }
+
+  void resumeDive() {
+    overlays.remove('pause');
+    resumeEngine();
+  }
+
+  /// Leaving the app mid-dive opens the pause menu, so coming back is calm.
+  @override
+  void lifecycleStateChange(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) pauseDive();
+    super.lifecycleStateChange(state);
   }
 
   /// Abandon whatever is going on and show the title screen.
@@ -251,9 +301,10 @@ class AbyssalGame extends FlameGame {
       ..selected = TowerKind.buoy
       ..pingCooldown = 0
       ..noise = 0
+      ..autoWaveIn = 0
       ..offers = null
       ..toast = null;
-    for (final o in ['lose', 'win', 'salvage']) {
+    for (final o in ['lose', 'win', 'salvage', 'pause', 'settings']) {
       overlays.remove(o);
     }
     resumeEngine();
@@ -310,6 +361,17 @@ class AbyssalGame extends FlameGame {
         _pending.sort((a, b) => a.$2.compareTo(b.$2));
       }
       if (_pending.isEmpty && _alive <= 0) _waveCleared();
+    }
+
+    if (state.autoWaveIn > 0) {
+      state.autoWaveIn = settings.autoWave ? max(0, state.autoWaveIn - dt) : 0;
+      final shown = state.autoWaveIn.ceil();
+      if (settings.autoWave && shown == 0) {
+        startWave();
+      } else if (shown != _lastShownAutoWave) {
+        state.changed();
+      }
+      _lastShownAutoWave = shown;
     }
 
     if (state.noise > 0) {

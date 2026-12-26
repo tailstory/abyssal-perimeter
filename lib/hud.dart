@@ -41,22 +41,25 @@ class Hud extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     _NoiseMeter(s.noise),
-                    const Spacer(),
-                    if (s.toast != null)
-                      _chip(Icons.info_outline, s.toast!, Colors.white70),
-                    const SizedBox(width: 8),
-                    Material(
-                      color: panel,
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        tooltip: 'Abandon dive',
-                        icon: const Icon(Icons.close, color: Colors.white54),
-                        onPressed: game.toMenu,
-                      ),
-                    ),
                   ],
                 ),
               ),
+              if (s.toast != null)
+                Positioned(
+                  top: 52,
+                  left: 8,
+                  right: 8,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: _chip(
+                        Icons.info_outline,
+                        s.toast!,
+                        Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              PauseButton(game),
               Positioned(
                 bottom: 8,
                 left: 8,
@@ -79,7 +82,11 @@ class Hud extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     bigButton(
-                      label: s.waveActive ? 'Incoming...' : 'Next wave',
+                      label: s.waveActive
+                          ? 'Incoming...'
+                          : s.autoWaveIn > 0
+                          ? 'Next wave ${s.autoWaveIn.ceil()}s'
+                          : 'Next wave',
                       icon: Icons.play_arrow,
                       color: teal,
                       onTap: s.waveActive ? null : game.startWave,
@@ -91,6 +98,29 @@ class Hud extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Sits in the same corner on every in-dive screen. Goes inside a [Stack].
+class PauseButton extends StatelessWidget {
+  final AbyssalGame game;
+  const PauseButton(this.game, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 8,
+      right: 8,
+      child: Material(
+        color: panel,
+        shape: const CircleBorder(),
+        child: IconButton(
+          tooltip: 'Pause',
+          icon: const Icon(Icons.pause, color: Colors.white70),
+          onPressed: game.pauseDive,
+        ),
+      ),
     );
   }
 }
@@ -248,11 +278,11 @@ class EndScreen extends StatelessWidget {
                 label: 'Dive again',
                 icon: Icons.replay,
                 color: teal,
-                onTap: game.dive,
+                onTap: game.diveAgain,
               ),
               const SizedBox(width: 12),
               bigButton(
-                label: 'Surface',
+                label: 'Main menu',
                 icon: Icons.home_outlined,
                 color: Colors.white70,
                 onTap: game.toMenu,
@@ -319,73 +349,82 @@ class SalvageScreen extends StatelessWidget {
     final descending = game.state.wave % wavesPerZone == 0;
     return Container(
       color: const Color(0xAA000000),
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          const Text(
-            'SALVAGE',
-            style: TextStyle(
-              color: teal,
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 4,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            descending
-                ? 'Zone cleared. Your towers will be recalled for a full refund.'
-                : 'Pick one.',
-            style: const TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final card in offers)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Material(
-                    color: panel,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => game.pickSalvage(card),
-                      child: Container(
-                        width: 180,
-                        height: 130,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: teal, width: 2),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              card.name,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: teal,
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              card.blurb,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'SALVAGE',
+                  style: TextStyle(
+                    color: teal,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 4,
                   ),
                 ),
-            ],
+                const SizedBox(height: 4),
+                Text(
+                  descending
+                      ? 'Zone cleared. Your towers will be recalled for a full refund.'
+                      : 'Pick one.',
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final card in offers)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Material(
+                          color: panel,
+                          borderRadius: BorderRadius.circular(16),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => game.pickSalvage(card),
+                            child: Container(
+                              width: 180,
+                              height: 130,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: teal, width: 2),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    card.name,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: teal,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    card.blurb,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
+          SafeArea(child: Stack(children: [PauseButton(game)])),
         ],
       ),
     );
