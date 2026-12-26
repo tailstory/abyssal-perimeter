@@ -9,7 +9,6 @@ import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<AbyssalGame> _open(
@@ -76,16 +75,6 @@ Future<void> _loadRoboto() async {
 
 void main() {
   setUpAll(_loadRoboto);
-  setUp(
-    () => PackageInfo.setMockInitialValues(
-      appName: 'Abyssal Perimeter',
-      packageName: 'test',
-      version: '1.0.0',
-      buildNumber: '4',
-      buildSignature: '',
-    ),
-  );
-
   testWidgets('the pause menu leads back to the main menu, after asking', (
     t,
   ) async {
@@ -159,7 +148,7 @@ void main() {
     await _tap(t, 'Settings');
     await _tap(t, 'Vibration');
     expect(g.settings.vibration, isFalse);
-    expect(find.text('1.0.0, build 4'), findsOneWidget);
+    expect(find.text('Development build'), findsOneWidget);
     await t.tap(find.byTooltip('Back'));
     await _settle(t);
     expect(g.overlays.activeOverlays, ['hud', 'pause']);

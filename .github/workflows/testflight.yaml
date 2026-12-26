@@ -52,6 +52,7 @@ jobs:
         run: |
           flutter build ipa --release \
             --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
             --export-options-plist="$HOME/export_options.plist"
       - name: Upload to TestFlight
         run: app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"

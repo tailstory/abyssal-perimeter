@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import 'game.dart';
 import 'hud.dart';
+
+/// Set by the TestFlight workflow; empty when run from source.
+const _buildNumber = String.fromEnvironment('BUILD_NUMBER');
 
 const _danger = Color(0xFFFF6B6B);
 
@@ -130,7 +132,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final Future<PackageInfo> _info = PackageInfo.fromPlatform();
   bool _wiped = false;
 
   @override
@@ -208,16 +209,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           }
                         },
                       ),
-                      FutureBuilder(
-                        future: _info,
-                        builder: (context, snap) => ListTile(
-                          title: const Text('Version'),
-                          subtitle: Text(
-                            snap.hasData
-                                ? '${snap.data!.version}, '
-                                      'build ${snap.data!.buildNumber}'
-                                : 'Unknown',
-                          ),
+                      const ListTile(
+                        title: Text('Build'),
+                        subtitle: Text(
+                          _buildNumber == ''
+                              ? 'Development build'
+                              : _buildNumber,
                         ),
                       ),
                     ],
