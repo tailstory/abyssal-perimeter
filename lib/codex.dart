@@ -91,6 +91,14 @@ class Codex extends ChangeNotifier {
 
   void won() => wins++;
 
+  void reset() {
+    sighted.clear();
+    killed.clear();
+    deepestWave = 0;
+    wins = 0;
+    save();
+  }
+
   /// Counts change often, so callers flush at calm moments (wave end, death).
   void save() {
     final p = prefs;

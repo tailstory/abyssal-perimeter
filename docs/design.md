@@ -44,8 +44,22 @@ This makes "just spam buoys" a real trade-off.
 | Shoal | splits into fry when killed |
 | Leviathan | boss; silhouette and eyes always faintly visible |
 
+## Menus
+
+- The pause button stays in the same corner on every in-dive screen. Leaving
+  the app mid-dive opens the pause menu.
+- Nothing can be built while paused.
+- Anything that can't be undone asks first.
+- Dive again repeats a Daily dive with the same seed. Restart dive repeats the
+  current trench.
+- Automatic waves never start the first wave of a zone, since towers were just
+  recalled.
+
 ## Later (not built yet)
 
+- Selling towers (75% back), 1x/2x speed, tower descriptions on tap.
+- Saved dives with Continue on the main menu.
+- How to play cards.
 - More ways to see: flares (quiet, short, bright), hydrophones (silent, direction only), glow bait (pulls creatures off the path).
 - Echo-eaters (invisible to sonar), mimics (fake lures).
 - Leviathan variants with their own tricks (swallows a tower, needs two pings, blacks out lights).
