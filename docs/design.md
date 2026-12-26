@@ -48,7 +48,9 @@ This makes "just spam buoys" a real trade-off.
 
 - The pause button stays in the same corner on every in-dive screen. Leaving
   the app mid-dive opens the pause menu.
-- Nothing can be built while paused.
+- Nothing can be built or sold while paused.
+- Tapping a built tower shows its reach and sells it for 75% of its cost, so
+  placement still matters within a zone.
 - Anything that can't be undone asks first.
 - Dive again repeats a Daily dive with the same seed. Restart dive repeats the
   current trench.
@@ -57,7 +59,6 @@ This makes "just spam buoys" a real trade-off.
 
 ## Later (not built yet)
 
-- Selling towers (75% back), 1x/2x speed, tower descriptions on tap.
 - Saved dives with Continue on the main menu.
 - How to play cards.
 - More ways to see: flares (quiet, short, bright), hydrophones (silent, direction only), glow bait (pulls creatures off the path).

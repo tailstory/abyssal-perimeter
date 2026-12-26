@@ -5,6 +5,7 @@ import 'package:abyssal_perimeter/config.dart';
 import 'package:abyssal_perimeter/game.dart';
 import 'package:abyssal_perimeter/menus.dart';
 import 'package:abyssal_perimeter/settings.dart';
+import 'package:abyssal_perimeter/tower.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -197,6 +198,56 @@ void main() {
     expect(g.state.waveActive, isFalse);
     g.update(1.1);
     expect(g.state.waveActive, isTrue);
+  });
+
+  testWidgets('tapping a built tower sells it for part of its cost', (t) async {
+    final g = await _open(t, size: const Size(667, 375));
+    await _tap(t, 'Dive');
+    // Somewhere off the trench, wherever this run carved it.
+    final spot = [
+      for (var x = 100.0; x < 860; x += 20)
+        for (var y = 120.0; y < 400; y += 20) Vector2(x, y),
+    ].firstWhere((p) => g.path.distanceTo(p) > pathWidth);
+    g.tapAt(spot);
+    await _settle(t);
+    expect(g.towers.length, 1);
+    final money = g.state.money;
+    g.tapAt(spot + Vector2(10, 0));
+    await _settle(t);
+    expect(g.towers.length, 1);
+    await _tap(t, 'Sell +30');
+    expect(g.towers, isEmpty);
+    expect(g.state.money, money + 30);
+    expect(find.text('Harpoon'), findsOneWidget);
+  });
+
+  testWidgets('tapping away from a tower closes it without building', (
+    t,
+  ) async {
+    final g = await _open(t);
+    await _tap(t, 'Dive');
+    g.inspect(Tower(TowerKind.harpoon, Vector2(100, 100)));
+    g.tapAt(Vector2(500, 300));
+    await _settle(t);
+    expect(g.state.inspected, isNull);
+    expect(g.towers, isEmpty);
+  });
+
+  testWidgets('double speed runs the game twice as fast', (t) async {
+    final g = await _open(t);
+    await _tap(t, 'Dive');
+    g.globalPing();
+    await t.tap(find.byTooltip('Speed').hitTestable());
+    final before = g.state.pingCooldown;
+    g.update(1);
+    expect(g.state.pingCooldown, closeTo(before - 2, 0.001));
+  });
+
+  testWidgets('choosing a tower says what it does', (t) async {
+    final g = await _open(t);
+    await _tap(t, 'Dive');
+    await _tap(t, 'Depth Charge');
+    expect(g.state.toast, towerSpecs[TowerKind.depthCharge]!.blurb);
   });
 
   testWidgets('vibration can be turned off', (t) async {

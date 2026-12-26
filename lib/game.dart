@@ -21,6 +21,8 @@ class GameState extends ChangeNotifier {
   int wave = 0; // waves started so far, across the whole run
   bool waveActive = false;
   TowerKind? selected = TowerKind.buoy;
+  Tower? inspected; // a built tower the player tapped
+  int speed = 1; // 1 or 2
   double pingCooldown = 0;
   double noise = 0;
   double autoWaveIn = 0; // counts down while a wave is set to start itself
@@ -96,6 +98,42 @@ class AbyssalGame extends FlameGame {
   void select(TowerKind kind) {
     state.selected = state.selected == kind ? null : kind;
     state.changed();
+    if (state.selected != null) _toast(towerSpecs[kind]!.blurb);
+  }
+
+  void toggleSpeed() {
+    state.speed = state.speed == 1 ? 2 : 1;
+    state.changed();
+  }
+
+  /// A tap on the sea floor: look at the tower there, or build one.
+  void tapAt(Vector2 p) {
+    if (state.offers != null) return;
+    Tower? nearest;
+    for (final t in towers) {
+      final d = t.position.distanceTo(p);
+      if (d > 24) continue;
+      if (nearest == null || d < nearest.position.distanceTo(p)) nearest = t;
+    }
+    if (nearest != null) return inspect(nearest);
+    // The first tap elsewhere only closes the tower panel.
+    if (state.inspected != null) return inspect(null);
+    tryPlace(p);
+  }
+
+  void inspect(Tower? tower) {
+    state.inspected = state.inspected == tower ? null : tower;
+    state.changed();
+  }
+
+  void sellInspected() {
+    final tower = state.inspected;
+    if (tower == null) return;
+    state.inspected = null;
+    tower.removeFromParent();
+    world.add(Splash(tower.position.clone(), tower.spec.color));
+    settings.buzzBuild();
+    earn(tower.resale);
   }
 
   void tryPlace(Vector2 p) {
@@ -218,6 +256,7 @@ class AbyssalGame extends FlameGame {
 
   /// New zone: recall towers for a full refund and carve a new trench.
   void _descend() {
+    state.inspected = null;
     var refund = 0;
     for (final t in towers.toList()) {
       refund += t.spec.cost;
@@ -299,6 +338,7 @@ class AbyssalGame extends FlameGame {
       ..wave = 0
       ..waveActive = false
       ..selected = TowerKind.buoy
+      ..inspected = null
       ..pingCooldown = 0
       ..noise = 0
       ..autoWaveIn = 0
@@ -341,6 +381,8 @@ class AbyssalGame extends FlameGame {
 
   @override
   void update(double dt) {
+    final realDt = dt; // messages stay readable at double speed
+    dt *= state.speed;
     super.update(dt);
 
     if (state.waveActive) {
@@ -393,7 +435,7 @@ class AbyssalGame extends FlameGame {
     }
 
     if (_toastTimer > 0) {
-      _toastTimer -= dt;
+      _toastTimer -= realDt;
       if (_toastTimer <= 0) {
         state.toast = null;
         state.changed();
@@ -447,5 +489,5 @@ class Abyss extends PositionComponent
   }
 
   @override
-  void onTapDown(TapDownEvent event) => game.tryPlace(event.localPosition);
+  void onTapDown(TapDownEvent event) => game.tapAt(event.localPosition);
 }

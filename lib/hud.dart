@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
 import 'game.dart';
+import 'tower.dart';
 
 const teal = Color(0xFF4DFFE1);
 const panel = Color(0xCC04121F);
@@ -59,6 +60,26 @@ class Hud extends StatelessWidget {
                     ),
                   ),
                 ),
+              Positioned(
+                top: 8,
+                right: 60,
+                child: Material(
+                  color: panel,
+                  shape: const StadiumBorder(),
+                  child: IconButton(
+                    tooltip: 'Speed',
+                    icon: Text(
+                      '${s.speed}x',
+                      style: TextStyle(
+                        color: s.speed > 1 ? teal : Colors.white70,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    onPressed: game.toggleSpeed,
+                  ),
+                ),
+              ),
               PauseButton(game),
               Positioned(
                 bottom: 8,
@@ -67,11 +88,15 @@ class Hud extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    for (final k in TowerKind.values) ...[
-                      _TowerButton(game, k),
-                      const SizedBox(width: 8),
+                    if (s.inspected case final tower?)
+                      Expanded(child: _TowerPanel(game, tower))
+                    else ...[
+                      for (final k in TowerKind.values) ...[
+                        _TowerButton(game, k),
+                        const SizedBox(width: 8),
+                      ],
+                      const Spacer(),
                     ],
-                    const Spacer(),
                     bigButton(
                       label: s.pingCooldown > 0
                           ? 'PING ${s.pingCooldown.ceil()}s'
@@ -193,48 +218,100 @@ class _TowerButton extends StatelessWidget {
     final spec = towerSpecs[kind]!;
     final selected = game.state.selected == kind;
     final affordable = game.state.money >= spec.cost;
-    return Tooltip(
-      message: spec.blurb,
-      child: Material(
-        color: selected ? spec.color.withValues(alpha: 0.25) : panel,
+    return Material(
+      color: selected ? spec.color.withValues(alpha: 0.25) : panel,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => game.select(kind),
-          child: Container(
-            width: 120,
-            height: 64,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: selected ? spec.color : Colors.white12,
-                width: 2,
+        onTap: () => game.select(kind),
+        child: Container(
+          width: 120,
+          height: 64,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? spec.color : Colors.white12,
+              width: 2,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                spec.name,
+                style: TextStyle(
+                  color: affordable ? spec.color : Colors.white30,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
               ),
+              const SizedBox(height: 2),
+              Text(
+                '${spec.cost}',
+                style: TextStyle(
+                  color: affordable ? Colors.white70 : Colors.white30,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Takes the place of the build buttons while a built tower is tapped.
+class _TowerPanel extends StatelessWidget {
+  final AbyssalGame game;
+  final Tower tower;
+  const _TowerPanel(this.game, this.tower);
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = tower.spec;
+    return Row(
+      children: [
+        Flexible(
+          child: Container(
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: panel,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: spec.color, width: 2),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   spec.name,
                   style: TextStyle(
-                    color: affordable ? spec.color : Colors.white30,
+                    color: spec.color,
                     fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                    fontSize: 13,
                   ),
                 ),
-                const SizedBox(height: 2),
                 Text(
-                  '${spec.cost}',
-                  style: TextStyle(
-                    color: affordable ? Colors.white70 : Colors.white30,
-                    fontSize: 12,
-                  ),
+                  spec.blurb,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],
             ),
           ),
         ),
-      ),
+        const SizedBox(width: 8),
+        bigButton(
+          label: 'Sell +${tower.resale}',
+          icon: Icons.sell_outlined,
+          color: const Color(0xFFFFC857),
+          onTap: game.sellInspected,
+        ),
+        const SizedBox(width: 8),
+      ],
     );
   }
 }

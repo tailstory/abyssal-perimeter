@@ -72,6 +72,9 @@ const towerSpecs = <TowerKind, TowerSpec>{
   ),
 };
 
+/// Share of a tower's cost returned when it is sold.
+const double sellRefund = 0.75;
+
 /// How long one sonar ping keeps a creature visible.
 const double revealSeconds = 2.6;
 
